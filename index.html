@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Job Tasklist</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f4f6f8;
+            color: #222;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 95%;
+            max-width: 1100px;
+            margin: 30px auto;
+        }
+
+        /* Header */
+        .header {
+            background: #1f2937;
+            color: white;
+            padding: 22px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 6px;
+        }
+
+        .header p {
+            color: #d1d5db;
+        }
+
+        /* Form */
+        .form-card {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+            margin-bottom: 30px;
+        }
+
+        .form-card h2 {
+            margin-bottom: 18px;
+            font-size: 21px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 7px;
+        }
+
+        input[type="text"],
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+        }
+
+        input[type="text"]:focus,
+        textarea:focus {
+            border-color: #2563eb;
+        }
+
+        textarea {
+            min-height: 130px;
+            resize: vertical;
+        }
+
+        input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px dashed #9ca3af;
+            border-radius: 8px;
+            background: #f9fafb;
+        }
+
+        .image-preview {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .preview-item {
+            position: relative;
+        }
+
+        .preview-item img {
+            width: 100px;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        .btn {
+            border: none;
+            padding: 11px 17px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+        }
+
+        .btn-danger {
+            background: #dc2626;
+            color: white;
+        }
+
+        .btn-success {
+            background: #16a34a;
+            color: white;
+        }
+
+        .btn-secondary {
+            background: #6b7280;
+            color: white;
+        }
+
+        /* Task section */
+        .task-section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            gap: 15px;
+        }
+
+        .task-section-header h2 {
+            font-size: 22px;
+        }
+
+        .task-count {
+            background: #e5e7eb;
+            padding: 6px 11px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        /* Task cards */
+        .tasks {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+        }
+
+        .task-card {
+            background: white;
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.07);
+            border-left: 5px solid #f59e0b;
+        }
+
+        .task-card.completed {
+            border-left-color: #16a34a;
+            opacity: 0.9;
+        }
+
+        .task-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .task-title {
+            font-size: 18px;
+            font-weight: bold;
+            word-break: break-word;
+        }
+
+        .status {
+            white-space: nowrap;
+            padding: 5px 9px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .status.pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status.completed {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .task-date {
+            font-size: 12px;
+            color: #6b7280;
+            margin-bottom: 12px;
+        }
+
+        .task-description {
+            color: #4b5563;
+            font-size: 14px;
+            line-height: 1.5;
+            margin-bottom: 15px;
+
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .task-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* Empty state */
+        .empty {
+            background: white;
+            padding: 40px 20px;
+            text-align: center;
+            border-radius: 12px;
+            color: #6b7280;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            z-index: 999;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .modal.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            width: 100%;
+            max-width: 700px;
+            background: white;
+            border-radius: 14px;
+            padding: 25px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h2 {
+            font-size: 22px;
+        }
+
+        .close-btn {
+            border: none;
+            background: #f3f4f6;
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .detail-row {
+            margin-bottom: 18px;
+        }
+
+        .detail-label {
+            font-weight: bold;
+            color: #374151;
+            margin-bottom: 6px;
+        }
+
+        .detail-value {
+            color: #4b5563;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+
+        .modal-images {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            margin-top: 10px;
+        }
+
+        .modal-images img {
+            width: 100%;
+            height: 160px;
+            object-fit: cover;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        /* Notification */
+        .notification {
+            position: fixed;
+            right: 20px;
+            bottom: 20px;
+            background: #111827;
+            color: white;
+            padding: 13px 18px;
+            border-radius: 8px;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(20px);
+            transition: 0.3s;
+            z-index: 2000;
+        }
+
+        .notification.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                width: 92%;
+                margin: 18px auto;
+            }
+
+            .header h1 {
+                font-size: 24px;
+            }
+
+            .task-section-header {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .modal-content {
+                padding: 18px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <!-- Header -->
+    <div class="header">
+        <h1>Job Tasklist</h1>
+        <p>Manage your job tasks and track their status.</p>
+    </div>
+
+    <!-- Add Task Form -->
+    <div class="form-card">
+        <h2>Add New Job Task</h2>
+
+        <form id="taskForm">
+
+            <div class="form-group">
+                <label for="taskTitle">Job / Task Title</label>
+                <input
+                    type="text"
+                    id="taskTitle"
+                    placeholder="Example: Install electrical panel"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="taskDetails">Task Details</label>
+                <textarea
+                    id="taskDetails"
+                    placeholder="Enter job details, instructions, location, notes, etc."
+                    required
+                ></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="taskImages">Photos</label>
+                <input
+                    type="file"
+                    id="taskImages"
+                    accept="image/*"
+                    multiple
+                >
+
+                <div id="imagePreview" class="image-preview"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                Add Task
+            </button>
+
+        </form>
+    </div>
+
+    <!-- Task List -->
+    <div class="task-section-header">
+        <h2>Job Tasks</h2>
+        <span class="task-count" id="taskCount">0 Tasks</span>
+    </div>
+
+    <div id="taskList" class="tasks"></div>
+
+</div>
+
+
+<!-- View Task Modal -->
+<div id="taskModal" class="modal">
+
+    <div class="modal-content">
+
+        <div class="modal-header">
+            <h2 id="modalTitle">Task Details</h2>
+
+            <button
+                class="close-btn"
+                onclick="closeModal()"
+                aria-label="Close"
+            >
+                ×
+            </button>
+        </div>
+
+        <div class="detail-row">
+            <div class="detail-label">Status</div>
+            <div id="modalStatus"></div>
+        </div>
+
+        <div class="detail-row">
+            <div class="detail-label">Created</div>
+            <div id="modalDate" class="detail-value"></div>
+        </div>
+
+        <div class="detail-row">
+            <div class="detail-label">Details</div>
+            <div id="modalDetails" class="detail-value"></div>
+        </div>
+
+        <div class="detail-row">
+            <div class="detail-label">Photos</div>
+            <div id="modalImages" class="modal-images"></div>
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- Notification -->
+<div id="notification" class="notification">
+    Task saved successfully.
+</div>
+
+
+<script>
+    /*
+     * ============================================================
+     * JOB TASKLIST
+     * Data is stored in browser localStorage.
+     * ============================================================
+     */
+
+    const STORAGE_KEY = "jobTaskList";
+
+    const taskForm = document.getElementById("taskForm");
+    const taskTitle = document.getElementById("taskTitle");
+    const taskDetails = document.getElementById("taskDetails");
+    const taskImages = document.getElementById("taskImages");
+    const imagePreview = document.getElementById("imagePreview");
+    const taskList = document.getElementById("taskList");
+    const taskCount = document.getElementById("taskCount");
+
+    const taskModal = document.getElementById("taskModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalStatus = document.getElementById("modalStatus");
+    const modalDate = document.getElementById("modalDate");
+    const modalDetails = document.getElementById("modalDetails");
+    const modalImages = document.getElementById("modalImages");
+
+    const notification = document.getElementById("notification");
+
+
+    /*
+     * Get tasks from localStorage
+     */
+    function getTasks() {
+        try {
+            return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        } catch (error) {
+            console.error("Unable to read localStorage:", error);
+            return [];
+        }
+    }
+
+
+    /*
+     * Save tasks to localStorage
+     */
+    function saveTasks(tasks) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }
+
+
+    /*
+     * Generate unique task ID
+     */
+    function generateId() {
+        return Date.now().toString() + Math.random().toString(36).substring(2);
+    }
+
+
+    /*
+     * Convert uploaded image to Base64.
+     *
+     * The Base64 data is stored directly in localStorage,
+     * meaning the image remains available after page refresh.
+     */
+    function imageToBase64(file) {
+        return new Promise((resolve, reject) => {
+
+            const reader = new FileReader();
+
+            reader.onload = () => resolve(reader.result);
+
+            reader.onerror = reject;
+
+            reader.readAsDataURL(file);
+        });
+    }
+
+
+    /*
+     * Image preview before submitting
+     */
+    taskImages.addEventListener("change", function () {
+
+        imagePreview.innerHTML = "";
+
+        const files = Array.from(this.files);
+
+        files.forEach(file => {
+
+            if (!file.type.startsWith("image/")) {
+                return;
+            }
+
+            const reader = new FileReader();
+
+            reader.onload = function (event) {
+
+                const preview = document.createElement("div");
+
+                preview.className = "preview-item";
+
+                preview.innerHTML = `
+                    <img src="${event.target.result}" alt="Preview">
+                `;
+
+                imagePreview.appendChild(preview);
+            };
+
+            reader.readAsDataURL(file);
+        });
+    });
+
+
+    /*
+     * Add new task
+     */
+    taskForm.addEventListener("submit", async function (event) {
+
+        event.preventDefault();
+
+        const title = taskTitle.value.trim();
+        const details = taskDetails.value.trim();
+
+        if (!title || !details) {
+            alert("Please enter the task title and details.");
+            return;
+        }
+
+        const files = Array.from(taskImages.files);
+
+        try {
+
+            // Convert every image to Base64
+            const images = await Promise.all(
+                files.map(file => imageToBase64(file))
+            );
+
+            const newTask = {
+                id: generateId(),
+
+                title: title,
+
+                details: details,
+
+                images: images,
+
+                status: "pending",
+
+                createdAt: new Date().toISOString()
+            };
+
+            const tasks = getTasks();
+
+            tasks.unshift(newTask);
+
+            saveTasks(tasks);
+
+            // Reset form
+            taskForm.reset();
+
+            imagePreview.innerHTML = "";
+
+            renderTasks();
+
+            showNotification("Task added successfully.");
+
+        } catch (error) {
+
+            console.error(error);
+
+            alert(
+                "Unable to save the task. The images may be too large for localStorage."
+            );
+        }
+    });
+
+
+    /*
+     * Display all tasks
+     */
+    function renderTasks() {
+
+        const tasks = getTasks();
+
+        taskList.innerHTML = "";
+
+        taskCount.textContent =
+            ${tasks.length} ${tasks.length === 1 ? "Task" : "Tasks"};
+
+
+        if (tasks.length === 0) {
+
+            taskList.innerHTML = `
+                <div class="empty">
+                    <h3>No job tasks yet</h3>
+                    <p>Add your first job task using the form above.</p>
+                </div>
+            `;
+
+            return;
+        }
+
+
+        tasks.forEach(task => {
+
+            const card = document.createElement("div");
+
+            card.className =
+                task-card ${task.status === "completed" ? "completed" : ""};
+
+
+            const formattedDate = formatDate(task.createdAt);
+
+
+            card.innerHTML = `
+
+                <div class="task-top">
+
+                    <div class="task-title">
+                        ${escapeHTML(task.title)}
+                    </div>
+
+                    <span class="status ${task.status}">
+                        ${task.status === "pending" ? "Pending" : "Completed"}
+                    </span>
+
+                </div>
+
+
+                <div class="task-date">
+                    Added: ${formattedDate}
+                </div>
+
+
+                <div class="task-description">
+                    ${escapeHTML(task.details)}
+                </div>
+
+
+                <div class="task-actions">
+
+                    <button
+                        class="btn btn-secondary"
+                        onclick="viewTask('${task.id}')"
+                    >
+                        View
+                    </button>
+
+                    ${
+                        task.status === "pending"
+                        ?
+                        `
+                        <button
+                            class="btn btn-success"
+                            onclick="completeTask('${task.id}')"
+                        >
+                            Mark Complete
+                        </button>
+                        `
+                        :
+                        ""
+                    }
+
+                    <button
+                        class="btn btn-danger"
+                        onclick="deleteTask('${task.id}')"
+                    >
+                        Delete
+                    </button>
+
+                </div>
+            `;
+
+
+            taskList.appendChild(card);
+        });
+    }
+
+
+    /*
+     * View complete task details
+     */
+    function viewTask(id) {
+
+        const tasks = getTasks();
+
+        const task = tasks.find(item => item.id === id);
+
+        if (!task) {
+            return;
+        }
+
+
+        modalTitle.textContent = task.title;
+
+
+        modalStatus.innerHTML = `
+            <span class="status ${task.status}">
+                ${task.status === "pending" ? "Pending" : "Completed"}
+            </span>
+        `;
+
+
+        modalDate.textContent = formatDate(task.createdAt);
+
+
+        modalDetails.textContent = task.details;
+
+
+        modalImages.innerHTML = "";
+
+
+        if (!task.images || task.images.length === 0) {
+
+            modalImages.innerHTML =
+                <p style="color:#6b7280;">No photos attached.</p>;
+
+        } else {
+
+            task.images.forEach((image, index) => {
+
+                const img = document.createElement("img");
+
+                img.src = image;
+
+                img.alt = Task image ${index + 1};
+
+                /*
+                 * Clicking an image opens it in a new browser tab.
+                 */
+                img.onclick = function () {
+                    const newWindow = window.open();
+                    newWindow.document.write(
+                        <img src="${image}" style="max-width:100%;height:auto;">
+                    );
+                };
+
+                modalImages.appendChild(img);
+            });
+        }
+
+
+        taskModal.classList.add("active");
+    }
+
+
+    /*
+     * Close modal
+     */
+    function closeModal() {
+        taskModal.classList.remove("active");
+    }
+
+
+    /*
+     * Close modal when clicking outside it
+     */
+    taskModal.addEventListener("click", function (event) {
+
+        if (event.target === taskModal) {
+            closeModal();
+        }
+
+    });
+
+
+    /*
+     * Mark task as completed
+     */
+    function completeTask(id) {
+
+        const tasks = getTasks();
+
+        const task = tasks.find(item => item.id === id);
+
+        if (!task) {
+            return;
+        }
+
+        task.status = "completed";
+
+        saveTasks(tasks);
+
+        renderTasks();
+
+        showNotification("Task marked as completed.");
+    }
+
+
+    /*
+     * Delete one task
+     */
+    function deleteTask(id) {
+
+        const confirmed = confirm(
+            "Are you sure you want to delete this task?"
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+
+        let tasks = getTasks();
+
+        tasks = tasks.filter(item => item.id !== id);
+
+        saveTasks(tasks);
+
+        renderTasks();
+
+        showNotification("Task deleted.");
+    }
+
+
+    /*
+     * Format date
+     */
+    function formatDate(dateString) {
+
+        const date = new Date(dateString);
+
+        return date.toLocaleString(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+    }
+
+
+    /*
+     * Protect task list HTML from user-entered HTML.
+     */
+    function escapeHTML(value) {
+
+        const div = document.createElement("div");
+
+        div.textContent = value;
+
+        return div.innerHTML;
+    }
+
+
+    /*
+     * Notification
+     */
+    function showNotification(message) {
+
+        notification.textContent = message;
+
+        notification.classList.add("show");
+
+        setTimeout(() => {
+            notification.classList.remove("show");
+        }, 2500);
+    }
+
+
+    /*
+     * Load saved tasks when the page starts.
+     *
+     * IMPORTANT:
+     * We do NOT clear localStorage here.
+     *
+     * Therefore tasks remain after:
+     * - Refreshing the page
+     * - Closing the browser
+     * - Reopening the website
+     *
+     * They remain until the browser/site localStorage is cleared.
+     */
+    renderTasks();
+
+
+    /*
+     * Optional browser console helper.
+     *
+     * To manually clear ALL saved task data:
+     *
+     * localStorage.removeItem("jobTaskList");
+     *
+     * Then refresh the page.
+     */
+</script>
+
+</body>
+</html>
