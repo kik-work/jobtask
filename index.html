@@ -96,6 +96,33 @@
             background: #f9fafb;
         }
 
+        .paste-hint {
+            font-size: 12px;
+            color: #6b7280;
+            margin-top: 6px;
+        }
+
+        .paste-zone {
+            margin-top: 10px;
+            padding: 14px;
+            border: 2px dashed #9ca3af;
+            border-radius: 8px;
+            background: #f9fafb;
+            text-align: center;
+            font-size: 13px;
+            color: #6b7280;
+            cursor: text;
+            transition: 0.2s;
+        }
+
+        .paste-zone:focus,
+        .paste-zone.active-focus {
+            outline: none;
+            border-color: #2563eb;
+            background: #eff6ff;
+            color: #2563eb;
+        }
+
         .image-preview {
             display: flex;
             flex-wrap: wrap;
@@ -113,6 +140,21 @@
             object-fit: cover;
             border-radius: 8px;
             border: 1px solid #ddd;
+        }
+
+        .remove-preview-btn {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: none;
+            background: #dc2626;
+            color: white;
+            font-size: 14px;
+            line-height: 1;
+            cursor: pointer;
         }
 
         .btn {
@@ -225,6 +267,11 @@
         .task-date {
             font-size: 12px;
             color: #6b7280;
+            margin-bottom: 4px;
+        }
+
+        .task-date.completed-date {
+            color: #166534;
             margin-bottom: 12px;
         }
 
@@ -422,6 +469,15 @@
                     multiple
                 >
 
+                <div
+                    id="pasteZone"
+                    class="paste-zone"
+                    contenteditable="true"
+                    spellcheck="false"
+                >
+                    Click here, then press Ctrl+V (Cmd+V on Mac) to paste an image
+                </div>
+
                 <div id="imagePreview" class="image-preview"></div>
             </div>
 
@@ -471,6 +527,11 @@
         </div>
 
         <div class="detail-row">
+            <div class="detail-label">Completed</div>
+            <div id="modalCompletedDate" class="detail-value"></div>
+        </div>
+
+        <div class="detail-row">
             <div class="detail-label">Details</div>
             <div id="modalDetails" class="detail-value"></div>
         </div>
@@ -505,6 +566,7 @@
     const taskTitle = document.getElementById("taskTitle");
     const taskDetails = document.getElementById("taskDetails");
     const taskImages = document.getElementById("taskImages");
+    const pasteZone = document.getElementById("pasteZone");
     const imagePreview = document.getElementById("imagePreview");
     const taskList = document.getElementById("taskList");
     const taskCount = document.getElementById("taskCount");
@@ -513,30 +575,95 @@
     const modalTitle = document.getElementById("modalTitle");
     const modalStatus = document.getElementById("modalStatus");
     const modalDate = document.getElementById("modalDate");
+    const modalCompletedDate = document.getElementById("modalCompletedDate");
     const modalDetails = document.getElementById("modalDetails");
     const modalImages = document.getElementById("modalImages");
 
     const notification = document.getElementById("notification");
 
+    // Holds base64 images for the task currently being created
+    // (populated by both the file picker and paste).
+    let pendingImages = [];
+
+    // Claude's artifact preview does not allow localStorage.
+    // When running inside Claude, use window.storage (persists per user).
+    // When opened as a normal, standalone HTML file (e.g. after download),
+    // window.storage won't exist, so fall back to localStorage.
+    const hasCloudStorage =
+        typeof window.storage !== "undefined" && window.storage !== null;
+
 
     /*
-     * Get tasks from localStorage
+     * Low-level read: returns the raw string value for a key, or null.
      */
-    function getTasks() {
+    async function storageRead(key) {
+
+        if (hasCloudStorage) {
+
+            try {
+                const result = await window.storage.get(key, false);
+                return result ? result.value : null;
+            } catch (error) {
+                // Key doesn't exist yet, or a storage error occurred.
+                return null;
+            }
+        }
+
         try {
-            return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+            return localStorage.getItem(key);
         } catch (error) {
             console.error("Unable to read localStorage:", error);
+            return null;
+        }
+    }
+
+
+    /*
+     * Low-level write: stores a raw string value for a key.
+     * Returns true on success, false on failure.
+     */
+    async function storageWrite(key, value) {
+
+        if (hasCloudStorage) {
+
+            try {
+                const result = await window.storage.set(key, value, false);
+                return !!result;
+            } catch (error) {
+                console.error("Storage error:", error);
+                return false;
+            }
+        }
+
+        try {
+            localStorage.setItem(key, value);
+            return true;
+        } catch (error) {
+            console.error("Unable to write localStorage:", error);
+            return false;
+        }
+    }
+
+
+    /*
+     * Get all saved tasks
+     */
+    async function getTasks() {
+        try {
+            const raw = await storageRead(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch (error) {
+            console.error("Unable to parse saved tasks:", error);
             return [];
         }
     }
 
 
     /*
-     * Save tasks to localStorage
+     * Save all tasks. Returns true on success, false on failure.
      */
-    function saveTasks(tasks) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    async function saveTasks(tasks) {
+        return await storageWrite(STORAGE_KEY, JSON.stringify(tasks));
     }
 
 
@@ -549,12 +676,12 @@
 
 
     /*
-     * Convert uploaded image to Base64.
+     * Convert uploaded/pasted image to Base64.
      *
      * The Base64 data is stored directly in localStorage,
      * meaning the image remains available after page refresh.
      */
-    function imageToBase64(file) {
+    function fileToBase64(file) {
         return new Promise((resolve, reject) => {
 
             const reader = new FileReader();
@@ -569,11 +696,55 @@
 
 
     /*
-     * Image preview before submitting
+     * Add a base64 image to the pending list and re-render previews
      */
-    taskImages.addEventListener("change", function () {
+    function addPendingImage(base64) {
+        pendingImages.push(base64);
+        renderImagePreview();
+    }
+
+
+    /*
+     * Remove a pending image (before the task is saved)
+     */
+    function removePendingImage(index) {
+        pendingImages.splice(index, 1);
+        renderImagePreview();
+    }
+
+
+    /*
+     * Render preview thumbnails for images not yet saved
+     */
+    function renderImagePreview() {
 
         imagePreview.innerHTML = "";
+
+        pendingImages.forEach((image, index) => {
+
+            const preview = document.createElement("div");
+
+            preview.className = "preview-item";
+
+            preview.innerHTML = `
+                <img src="${image}" alt="Preview">
+                <button
+                    type="button"
+                    class="remove-preview-btn"
+                    onclick="removePendingImage(${index})"
+                    aria-label="Remove image"
+                >×</button>
+            `;
+
+            imagePreview.appendChild(preview);
+        });
+    }
+
+
+    /*
+     * Manual upload from PC (file picker)
+     */
+    taskImages.addEventListener("change", function () {
 
         const files = Array.from(this.files);
 
@@ -583,23 +754,67 @@
                 return;
             }
 
-            const reader = new FileReader();
-
-            reader.onload = function (event) {
-
-                const preview = document.createElement("div");
-
-                preview.className = "preview-item";
-
-                preview.innerHTML = `
-                    <img src="${event.target.result}" alt="Preview">
-                `;
-
-                imagePreview.appendChild(preview);
-            };
-
-            reader.readAsDataURL(file);
+            fileToBase64(file)
+                .then(base64 => addPendingImage(base64))
+                .catch(error => console.error(error));
         });
+
+        // Reset the input so the same file can be re-selected later
+        // and so files aren't double-counted.
+        this.value = "";
+    });
+
+
+    /*
+     * Paste image support (Ctrl+V / Cmd+V).
+     *
+     * Listens on the dedicated paste zone so pasting doesn't
+     * interfere with normal text pasting into the title/details
+     * fields.
+     */
+    pasteZone.addEventListener("focus", function () {
+        pasteZone.classList.add("active-focus");
+    });
+
+    pasteZone.addEventListener("blur", function () {
+        pasteZone.classList.remove("active-focus");
+    });
+
+    pasteZone.addEventListener("paste", function (event) {
+
+        event.preventDefault();
+
+        const items = (event.clipboardData || window.clipboardData)?.items;
+
+        if (!items) {
+            return;
+        }
+
+        let foundImage = false;
+
+        Array.from(items).forEach(item => {
+
+            if (item.type && item.type.startsWith("image/")) {
+
+                const file = item.getAsFile();
+
+                if (!file) {
+                    return;
+                }
+
+                foundImage = true;
+
+                fileToBase64(file)
+                    .then(base64 => addPendingImage(base64))
+                    .catch(error => console.error(error));
+            }
+        });
+
+        if (foundImage) {
+            showNotification("Image pasted.");
+        } else {
+            showNotification("No image found on clipboard.");
+        }
     });
 
 
@@ -618,14 +833,12 @@
             return;
         }
 
-        const files = Array.from(taskImages.files);
+        const submitBtn = taskForm.querySelector("button[type='submit']");
+        const originalBtnText = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Saving...";
 
         try {
-
-            // Convert every image to Base64
-            const images = await Promise.all(
-                files.map(file => imageToBase64(file))
-            );
 
             const newTask = {
                 id: generateId(),
@@ -634,25 +847,33 @@
 
                 details: details,
 
-                images: images,
+                images: pendingImages.slice(),
 
                 status: "pending",
 
-                createdAt: new Date().toISOString()
+                createdAt: new Date().toISOString(),
+
+                completedAt: null
             };
 
-            const tasks = getTasks();
+            const tasks = await getTasks();
 
             tasks.unshift(newTask);
 
-            saveTasks(tasks);
+            const saved = await saveTasks(tasks);
+
+            if (!saved) {
+                throw new Error("Storage write failed");
+            }
 
             // Reset form
             taskForm.reset();
 
+            pendingImages = [];
+
             imagePreview.innerHTML = "";
 
-            renderTasks();
+            await renderTasks();
 
             showNotification("Task added successfully.");
 
@@ -661,8 +882,12 @@
             console.error(error);
 
             alert(
-                "Unable to save the task. The images may be too large for localStorage."
+                "Unable to save the task. The images may be too large, or storage is unavailable."
             );
+
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalBtnText;
         }
     });
 
@@ -670,14 +895,16 @@
     /*
      * Display all tasks
      */
-    function renderTasks() {
+    async function renderTasks() {
 
-        const tasks = getTasks();
+        taskList.innerHTML = `<div class="empty">Loading tasks...</div>`;
+
+        const tasks = await getTasks();
 
         taskList.innerHTML = "";
 
         taskCount.textContent =
-            ${tasks.length} ${tasks.length === 1 ? "Task" : "Tasks"};
+            `${tasks.length} ${tasks.length === 1 ? "Task" : "Tasks"}`;
 
 
         if (tasks.length === 0) {
@@ -698,10 +925,14 @@
             const card = document.createElement("div");
 
             card.className =
-                task-card ${task.status === "completed" ? "completed" : ""};
+                `task-card ${task.status === "completed" ? "completed" : ""}`;
 
 
-            const formattedDate = formatDate(task.createdAt);
+            const formattedCreated = formatDate(task.createdAt);
+
+            const formattedCompleted = task.completedAt
+                ? formatDate(task.completedAt)
+                : null;
 
 
             card.innerHTML = `
@@ -720,8 +951,14 @@
 
 
                 <div class="task-date">
-                    Added: ${formattedDate}
+                    Added: ${formattedCreated}
                 </div>
+
+                ${
+                    formattedCompleted
+                    ? `<div class="task-date completed-date">Completed: ${formattedCompleted}</div>`
+                    : ""
+                }
 
 
                 <div class="task-description">
@@ -772,9 +1009,9 @@
     /*
      * View complete task details
      */
-    function viewTask(id) {
+    async function viewTask(id) {
 
-        const tasks = getTasks();
+        const tasks = await getTasks();
 
         const task = tasks.find(item => item.id === id);
 
@@ -795,6 +1032,10 @@
 
         modalDate.textContent = formatDate(task.createdAt);
 
+        modalCompletedDate.textContent = task.completedAt
+            ? formatDate(task.completedAt)
+            : "Not completed yet";
+
 
         modalDetails.textContent = task.details;
 
@@ -805,7 +1046,7 @@
         if (!task.images || task.images.length === 0) {
 
             modalImages.innerHTML =
-                <p style="color:#6b7280;">No photos attached.</p>;
+                `<p style="color:#6b7280;">No photos attached.</p>`;
 
         } else {
 
@@ -815,7 +1056,7 @@
 
                 img.src = image;
 
-                img.alt = Task image ${index + 1};
+                img.alt = `Task image ${index + 1}`;
 
                 /*
                  * Clicking an image opens it in a new browser tab.
@@ -823,7 +1064,7 @@
                 img.onclick = function () {
                     const newWindow = window.open();
                     newWindow.document.write(
-                        <img src="${image}" style="max-width:100%;height:auto;">
+                        `<img src="${image}" style="max-width:100%;height:auto;">`
                     );
                 };
 
@@ -857,11 +1098,11 @@
 
 
     /*
-     * Mark task as completed
+     * Mark task as completed (records completion date/time)
      */
-    function completeTask(id) {
+    async function completeTask(id) {
 
-        const tasks = getTasks();
+        const tasks = await getTasks();
 
         const task = tasks.find(item => item.id === id);
 
@@ -871,9 +1112,16 @@
 
         task.status = "completed";
 
-        saveTasks(tasks);
+        task.completedAt = new Date().toISOString();
 
-        renderTasks();
+        const saved = await saveTasks(tasks);
+
+        if (!saved) {
+            alert("Unable to update the task. Please try again.");
+            return;
+        }
+
+        await renderTasks();
 
         showNotification("Task marked as completed.");
     }
@@ -882,7 +1130,7 @@
     /*
      * Delete one task
      */
-    function deleteTask(id) {
+    async function deleteTask(id) {
 
         const confirmed = confirm(
             "Are you sure you want to delete this task?"
@@ -893,13 +1141,18 @@
         }
 
 
-        let tasks = getTasks();
+        let tasks = await getTasks();
 
         tasks = tasks.filter(item => item.id !== id);
 
-        saveTasks(tasks);
+        const saved = await saveTasks(tasks);
 
-        renderTasks();
+        if (!saved) {
+            alert("Unable to delete the task. Please try again.");
+            return;
+        }
+
+        await renderTasks();
 
         showNotification("Task deleted.");
     }
@@ -961,17 +1214,25 @@
      * - Closing the browser
      * - Reopening the website
      *
-     * They remain until the browser/site localStorage is cleared.
+     * They remain until storage is cleared.
      */
     renderTasks();
+
+    /* renderTasks() above is async and runs immediately on load. */
 
 
     /*
      * Optional browser console helper.
      *
-     * To manually clear ALL saved task data:
+     * To manually clear ALL saved task data, run in the console:
      *
-     * localStorage.removeItem("jobTaskList");
+     *   (async () => {
+     *     if (window.storage) {
+     *       await window.storage.delete("jobTaskList", false);
+     *     } else {
+     *       localStorage.removeItem("jobTaskList");
+     *     }
+     *   })();
      *
      * Then refresh the page.
      */
